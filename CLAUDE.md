@@ -13,7 +13,7 @@ Static website for **Integrated Physical Therapy (IPT)**, a physical therapy pra
 - **Navigation**: Image-based nav buttons using CSS background-image swap on hover (`.m1`/`.m1m` pattern). Nav links: Specialized PT, Locations, Insurance, Forms, About Us. Additional top nav includes Main Page, Telerehab, Contact Us.
 - **Homepage**: `index.html` uses a completely different layout above the fold -- a Gantry/RocketTheme div-based structure (`rt-page-surround`, `rt-header-surround`, `rt-showcase-surround`) wrapping an image slider iframe (`slider_files/slider-en.html`). The shared table-based header/nav/footer then appears *below* this section. No other page uses the Gantry div structure.
 - **Pages**: Each HTML page duplicates the full header/nav/footer structure (no templating). Each page has unique title, meta description, and keywords.
-- **Award badges**: The header includes "Best of Madison" award images (2022 Bronze, 2023 Silver, 2025 Silver) that appear across all pages.
+- **Award badges**: The header includes "Best of Madison" award images that appear across all pages -- check the page templates (e.g., `index.html`) for the current set of badges.
 
 ## Key Files
 
