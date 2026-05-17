@@ -4,48 +4,37 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project Overview
 
-Static website for **Integrated Physical Therapy (IPT)**, a physical therapy practice in the Madison, WI area with three locations (Madison, Waunakee, Cottage Grove). No build system, framework, or package manager -- just raw HTML, CSS, and images served as static files.
+**Status: redirect-only as of 2026-05.** Integrated Physical Therapy (IPT) handed the web presence off to a new vendor at https://integratedptwi.com/. This repository no longer hosts the IPT website — it exists solely to keep the `integratedpt.org` domain 301-redirecting to the new site.
+
+The repo originally contained the full static IPT site (table-based HTML, image-based nav, three Madison-area clinic locations). All of that content has been removed; if it's needed historically, recover it from git history (last full version: commit `aa1b761`, May 2026).
 
 ## Architecture
 
-- **Layout**: Table-based layout (legacy pattern), fixed 766px content width. Not a modern responsive design -- the viewport meta tag locks to 765px width.
-- **Styling**: Single `styles.css` file containing both a Gantry/RocketTheme framework CSS base (grid system, menu system, slider/mosaic components) and site-specific styles appended at the bottom (lines ~1066+). Site-specific classes: `.m1`-`.m5` (nav image buttons), `.x2`/`.x2l` (text styles), `.copy`/`.copyl` (footer text).
-- **Navigation**: Image-based nav buttons using CSS background-image swap on hover (`.m1`/`.m1m` pattern). Nav links: Specialized PT, Locations, Insurance, Forms, About Us. Additional top nav includes Main Page, Telerehab, Contact Us.
-- **Homepage**: `index.html` uses a completely different layout above the fold -- a Gantry/RocketTheme div-based structure (`rt-page-surround`, `rt-header-surround`, `rt-showcase-surround`) wrapping an image slider iframe (`slider_files/slider-en.html`). The shared table-based header/nav/footer then appears *below* this section. No other page uses the Gantry div structure.
-- **Pages**: Each HTML page duplicates the full header/nav/footer structure (no templating). Each page has unique title, meta description, and keywords.
-- **Award badges**: The header includes "Best of Madison" award images that appear across all pages -- check the page templates (e.g., `index.html`) for the current set of badges.
+A CloudFront function intercepts every request to `integratedpt.org` and `www.integratedpt.org` at the edge and returns `301 Moved Permanently` with `Location: https://integratedptwi.com/`. The S3 origin is never reached, so the bucket is effectively dead storage.
+
+- **Function**: `integratedpt-www-redirect` on distribution `E2FEV1DY0V5FHM` (viewer-request, runtime `cloudfront-js-2.0`)
+- **Behavior**: 301 with 1-hour cache-control. Path is **not preserved** (the new site has a different URL structure; preserving paths would cause 404s).
+- **Source of truth**: `cloudfront/redirect-function.js` in this repo. Edits to that file are published to AWS by the GitHub Actions workflow on push to `main`.
 
 ## Key Files
 
-- `styles.css` -- All styling. First ~1065 lines are Gantry framework CSS; site-specific styles start at line ~1066.
-- `images/` -- All site images including nav buttons (`m1.jpg`-`m5.jpg`, `m1m.jpg`-`m5m.jpg`), backgrounds (`bgr_*`), staff photos, and PDFs.
-- `slider_files/` -- Homepage image slider (iframe-based). Includes `slider-en.html`, `adjast-slider.js`, and slide images/CSS.
-- `llms.txt` -- AI-readable plain-text business summary (services, locations, hours, contact).
-- `BingSiteAuth.xml` / `google19ebac6a1b17f216.html` -- Search engine verification files. Do not modify or remove.
-
-## Development
-
-No build tools. Open HTML files directly in a browser or use any local HTTP server:
-```bash
-python3 -m http.server 8000
-```
+- `cloudfront/redirect-function.js` — CloudFront function source. The only "live" code in the repo.
+- `.github/workflows/deploy.yml` — On push to `main`: syncs the (now-empty) bucket, publishes the CloudFront function, invalidates the CloudFront cache.
 
 ## Deployment
 
-Push to `main` triggers GitHub Actions (`.github/workflows/deploy.yml`):
-1. OIDC auth via `aws-actions/configure-aws-credentials` (role ARN in GitHub secret)
-2. `aws s3 sync` to bucket `integratedpt.org` with `--delete` (excludes `.git/`, `.github/`, `.claude/`, `CLAUDE.md`, `.gitignore`, `.gitattributes`)
-3. HTML files get 5-min cache; all other assets get 1-year cache
-4. CloudFront invalidation (`/*`) on distribution `E2FEV1DY0V5FHM`
+Push to `main` triggers `.github/workflows/deploy.yml`:
+1. OIDC auth via `aws-actions/configure-aws-credentials` (role ARN in GitHub secret `AWS_ROLE_ARN`)
+2. `aws s3 sync . s3://integratedpt.org --delete` (excludes git/CI/IDE meta and `cloudfront/`). With the site pruned, this is effectively a no-op or a cleanup of stale bucket contents.
+3. `aws cloudfront update-function` + `publish-function` for `integratedpt-www-redirect` — pushes the latest `cloudfront/redirect-function.js` to AWS.
+4. `aws cloudfront create-invalidation --paths "/*"` on distribution `E2FEV1DY0V5FHM`.
 
-Infrastructure (S3, CloudFront, Route 53, ACM cert) was created manually in 2019 -- no IaC manages it.
+The OIDC role needs `s3:*` on the bucket plus `cloudfront:CreateInvalidation`, `cloudfront:DescribeFunction`, `cloudfront:UpdateFunction`, `cloudfront:PublishFunction`. If a deploy fails with `AccessDenied` on the CloudFront function step, those last three perms are missing.
 
-CloudFront function `integratedpt-www-redirect` handles URL normalization:
-- `www.integratedpt.org` → 301 → `integratedpt.org`
-- `/index.html` → 301 → `/`
-- Strips query strings from static pages
+Infrastructure (S3 bucket, CloudFront distribution, Route 53 hosted zone, ACM cert) was created manually in 2019 — no IaC manages it.
 
 ## Important Notes
 
-- **No templating**: Header, nav, and footer are copy-pasted across every page. Changes to shared elements must be manually replicated to all 9 HTML files.
-- **Image nav**: The main navigation bar is entirely image-based (JPEG background images on table cells with spacer GIFs for click targets). Changing nav labels requires editing the source image files, not HTML text.
+- **Don't add static site content back**. If IPT ever asks to host content here again, that's a separate conversation about whether to revive this site or build something fresh.
+- **Changes to the redirect target** (e.g., a different destination URL, switching to 302, preserving paths): edit `cloudfront/redirect-function.js` and push. The workflow handles the AWS-side deploy.
+- **Verifying the live redirect**: `curl -sI https://integratedpt.org/` should return `HTTP/2 301` with `Location: https://integratedptwi.com/` and `X-Cache: FunctionGeneratedResponse from cloudfront`.
